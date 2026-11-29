@@ -1,7 +1,10 @@
 #!/bin/bash
 
-# Deploy GaliciaLocal using Depot + Fly.io
+# Deploy GaliciaLocal using Fly.io's own remote builder
 # Usage: ./scripts/deploy.sh
+#
+# --depot=false is required: Fly's Depot integration fails for this organization
+# with "Depot could not find the builder project".
 
 set -e
 
@@ -11,50 +14,19 @@ YELLOW='\033[1;33m'
 NC='\033[0m'
 
 APP_NAME="galicia-local"
-TAG="deploy-$(date +%Y%m%d-%H%M%S)"
 
-echo -e "${GREEN}🐚 Deploying GaliciaLocal using Depot${NC}"
-
-# Check prerequisites
-if ! command -v depot &> /dev/null; then
-    echo -e "${RED}❌ Depot CLI not found${NC}"
-    echo "Install: https://depot.dev/docs/installation"
-    exit 1
-fi
+echo -e "${GREEN}🐚 Deploying GaliciaLocal${NC}"
 
 if ! command -v fly &> /dev/null; then
     echo -e "${RED}❌ Fly CLI not found${NC}"
     exit 1
 fi
 
-if ! depot whoami &> /dev/null; then
-    echo -e "${YELLOW}⚠️  Not logged in to Depot${NC}"
-    depot login
-fi
-
-echo "App: $APP_NAME"
-echo "Tag: $TAG"
-
-# Authenticate with Fly registry
-echo -e "${GREEN}🔐 Authenticating with Fly registry...${NC}"
-fly auth docker
-
-# Build and push with Depot
-echo -e "${GREEN}📦 Building with Depot...${NC}"
-depot build \
-    --push \
-    --platform linux/amd64 \
-    --tag registry.fly.io/$APP_NAME:$TAG \
-    --tag registry.fly.io/$APP_NAME:latest \
-    --build-arg MIX_ENV=prod \
-    .
-
-echo -e "${GREEN}✅ Build complete!${NC}"
-
-# Deploy to Fly
-echo -e "${GREEN}🚁 Deploying to Fly.io...${NC}"
+echo -e "${GREEN}🚁 Building and deploying to Fly.io...${NC}"
 fly deploy \
-    --image registry.fly.io/$APP_NAME:$TAG \
+    --app "$APP_NAME" \
+    --remote-only \
+    --depot=false \
     --strategy immediate
 
 echo -e "${GREEN}🔍 Waiting for deploy...${NC}"
