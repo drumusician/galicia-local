@@ -11,25 +11,21 @@ defmodule GaliciaLocal.Accounts.User.Senders.SendMagicLinkEmail do
   alias GaliciaLocal.Mailer
   alias GaliciaLocal.Mailer.EmailLayout
 
+  # Registration is closed. A request for an unknown address arrives here as a
+  # bare email instead of a user, and redeeming its token would create the
+  # account. Dropping the mail means there is no token to redeem. Staying silent
+  # matches how this endpoint already behaves — it never reveals whether an
+  # address exists.
   @impl true
-  def send(user_or_email, token, opts) do
-    email =
-      case user_or_email do
-        %{email: email} -> email
-        email -> email
-      end
-
-    # Magic link registration creates the account when the token is redeemed,
-    # so the registration validation never sees these addresses. Dropping the
-    # mail here is what actually stops the signup, since without the link there
-    # is no token to redeem. Staying silent matches how this endpoint already
-    # behaves — it never reveals whether an address exists.
+  def send(%{email: email}, token, opts) do
     if DisposableEmailDomains.disposable?(email) do
       :ok
     else
       deliver(email, token, opts)
     end
   end
+
+  def send(_email, _token, _opts), do: :ok
 
   defp deliver(email, token, _opts) do
     new()

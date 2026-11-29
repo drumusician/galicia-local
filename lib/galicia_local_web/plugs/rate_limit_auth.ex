@@ -2,14 +2,13 @@ defmodule GaliciaLocalWeb.Plugs.RateLimitAuth do
   @moduledoc """
   Caps how often a single client can hit the auth endpoints that send email.
 
-  `POST /auth/user/password/register`, `.../password/reset_request` and
-  `.../magic_link/request` each cause a Postmark delivery, and the magic link
-  and register endpoints also create a user row. Automated signups abuse
-  exactly these three, which costs real money per send and — more expensively —
-  burns sender reputation on bounces.
+  `POST /auth/user/password/reset_request` and `.../magic_link/request` can each
+  cause a Postmark delivery. Abuse costs real money per send and — more
+  expensively — burns sender reputation on bounces. Registration is closed, so
+  it has no endpoint to limit.
 
   A human hits these once, maybe twice if the first mail goes missing. The
-  limit is set well above that and shared across the three endpoints, so a
+  limit is set well above that and shared across both endpoints, so a
   legitimate user cannot realistically reach it while a script does so
   immediately.
 
@@ -25,7 +24,6 @@ defmodule GaliciaLocalWeb.Plugs.RateLimitAuth do
   require Logger
 
   @email_sending_paths [
-    ~w(auth user password register),
     ~w(auth user password reset_request),
     ~w(auth user magic_link request)
   ]

@@ -18,12 +18,14 @@ defmodule GaliciaLocal.Accounts.StaleSignupCleanup do
 
   use GenServer
 
+  require Ash.Query
   require Logger
 
   alias GaliciaLocal.Accounts.User
 
   @default_retention_days 7
   @default_interval :timer.hours(12)
+  @batch_size 50
 
   # Fly machines can stop when idle, so a long timer is not guaranteed to fire.
   # Sweeping shortly after boot means a machine that wakes up catches up.
@@ -63,26 +65,68 @@ defmodule GaliciaLocal.Accounts.StaleSignupCleanup do
 
   defp sweep(retention_days) do
     cutoff = DateTime.add(DateTime.utc_now(), -retention_days * 24 * 60 * 60, :second)
+    deleted = sweep_batches(cutoff, 0)
 
-    query = Ash.Query.for_read(User, :stale_unconfirmed, %{cutoff: cutoff}, authorize?: false)
+    if deleted > 0 do
+      Logger.info(
+        "Stale signup cleanup: deleted #{deleted} unconfirmed " <>
+          "users older than #{retention_days} days"
+      )
+    end
 
-    case Ash.count(query, authorize?: false) do
+    deleted
+  end
+
+  # Every deleted user costs a foreign key check per referencing table, so one
+  # statement for a large backlog runs past the database timeout and rolls back
+  # entirely. Batches keep the statements short and the progress made.
+  defp sweep_batches(cutoff, deleted) do
+    case delete_batch(cutoff) do
       {:ok, 0} ->
-        0
+        deleted
 
       {:ok, count} ->
-        result = Ash.bulk_destroy(query, :destroy, %{}, authorize?: false, stop_on_error?: false)
-
-        Logger.info(
-          "Stale signup cleanup: deleted #{count - result.error_count} unconfirmed " <>
-            "users older than #{retention_days} days (#{result.error_count} failed)"
-        )
-
-        count - result.error_count
+        sweep_batches(cutoff, deleted + count)
 
       {:error, error} ->
-        Logger.error("Stale signup cleanup could not count users: #{inspect(error)}")
-        0
+        Logger.error(
+          "Stale signup cleanup stopped after deleting #{deleted} users: #{inspect(error)}"
+        )
+
+        deleted
+    end
+  end
+
+  defp delete_batch(cutoff) do
+    query = Ash.Query.for_read(User, :stale_unconfirmed, %{cutoff: cutoff}, authorize?: false)
+
+    batch =
+      query
+      |> Ash.Query.select([:id])
+      |> Ash.Query.sort(:inserted_at)
+      |> Ash.Query.limit(@batch_size)
+
+    with {:ok, [_ | _] = users} <- Ash.read(batch, authorize?: false) do
+      ids = Enum.map(users, & &1.id)
+
+      # Filters on the same query again, so a user who confirmed in the meantime
+      # is still left alone.
+      result =
+        query
+        |> Ash.Query.filter(id in ^ids)
+        |> Ash.bulk_destroy(:destroy, %{},
+          authorize?: false,
+          return_records?: true,
+          return_errors?: true
+        )
+
+      case result do
+        %Ash.BulkResult{status: :success, records: records} -> {:ok, length(records)}
+        %Ash.BulkResult{errors: errors} -> {:error, errors}
+      end
+    else
+      {:ok, []} -> {:ok, 0}
+      {:error, error} -> {:error, error}
     end
   end
 

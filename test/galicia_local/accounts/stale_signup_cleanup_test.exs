@@ -97,4 +97,12 @@ defmodule GaliciaLocal.Accounts.StaleSignupCleanupTest do
     assert to_string(confirmed.email) in remaining
     assert to_string(recent.email) in remaining
   end
+
+  test "clears a backlog larger than one batch" do
+    for _ <- 1..120, do: seed_user(%{confirmed_at: nil, inserted_at: @old})
+    confirmed = seed_user(%{confirmed_at: @old, inserted_at: @old})
+
+    assert 120 = StaleSignupCleanup.sweep_now(7)
+    assert MapSet.new([to_string(confirmed.email)]) == emails()
+  end
 end

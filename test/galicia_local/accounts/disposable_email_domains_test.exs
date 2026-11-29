@@ -79,12 +79,12 @@ defmodule GaliciaLocal.Accounts.DisposableEmailDomainsTest do
 
   describe "magic link sender" do
     test "sends nothing to a throwaway address" do
-      assert :ok = SendMagicLinkEmail.send("spammer@mailinator.com", "tok", [])
+      assert :ok = SendMagicLinkEmail.send(%{email: "spammer@mailinator.com"}, "tok", [])
       refute_email_sent()
     end
 
     test "still sends to a normal address" do
-      SendMagicLinkEmail.send("real.person@gmail.com", "tok", [])
+      SendMagicLinkEmail.send(%{email: "real.person@gmail.com"}, "tok", [])
       assert_email_sent(to: [{"", "real.person@gmail.com"}])
     end
   end

@@ -17,6 +17,10 @@ defmodule GaliciaLocalWeb.PageController do
     render(conn, :privacy, page_title: "Privacy Policy")
   end
 
+  def register_closed(conn, _params) do
+    redirect(conn, to: ~p"/sign-in")
+  end
+
   def set_locale(conn, %{"locale" => locale}) when locale in ~w(en es nl) do
     conn
     |> put_session("locale", locale)

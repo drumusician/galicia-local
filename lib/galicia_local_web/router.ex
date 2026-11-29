@@ -58,8 +58,10 @@ defmodule GaliciaLocalWeb.Router do
     auth_routes AuthController, GaliciaLocal.Accounts.User, path: "/auth"
     sign_out_route AuthController
 
-    sign_in_route register_path: "/register",
-                  reset_path: "/reset",
+    # Registration is closed; keep old links working.
+    get "/register", PageController, :register_closed
+
+    sign_in_route reset_path: "/reset",
                   auth_routes_prefix: "/auth",
                   on_mount: [{GaliciaLocalWeb.LiveUserAuth, :live_no_user}],
                   overrides: [

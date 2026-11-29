@@ -35,6 +35,9 @@ defmodule GaliciaLocal.Accounts.User do
       password :password do
         identity_field :email
         hash_provider AshAuthentication.BcryptProvider
+        # Registration is closed because of automated signups. The magic link
+        # sender enforces the same for that strategy.
+        registration_enabled? false
 
         resettable do
           sender GaliciaLocal.Accounts.User.Senders.SendPasswordResetEmail
